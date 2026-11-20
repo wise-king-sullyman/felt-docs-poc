@@ -1,0 +1,20 @@
+{
+  "name": "@felt/producer-react",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PatternFly React producer: examples/Tabs.md → MDX body, curated example components, react-docgen props.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@felt/contract": "0.1.0",
+    "react-docgen-typescript": "^2.4.0"
+  },
+  "devDependencies": {
+    "@patternfly/react-core": "6.7.1-prerelease.1",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.3.0",
+    "typescript": "^5.7.0"
+  }
+}

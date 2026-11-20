@@ -1,0 +1,19 @@
+{
+  "name": "@felt/producer-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PatternFly core producer: examples/Tabs.md → MDX body, pre-rendered static HTML demos, structured usage tables.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@felt/contract": "0.1.0",
+    "handlebars": "^4.7.10"
+  },
+  "devDependencies": {
+    "@types/handlebars": "^4.1.0",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  }
+}

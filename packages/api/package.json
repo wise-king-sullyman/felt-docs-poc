@@ -1,0 +1,27 @@
+{
+  "name": "@felt/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Hono API on Cloudflare Workers serving the ingested docs bundle. Read-only and stateless: validated artifacts are bundled as a generated JSON module.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@felt/contract": "0.1.0",
+    "@hono/zod-openapi": "^1.6.3",
+    "hono": "^4.13.0"
+  },
+  "devDependencies": {
+    "@hono/node-server": "^1.11.0",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0",
+    "vitest": "^5.1.0",
+    "wrangler": "^4.165.0"
+  }
+}

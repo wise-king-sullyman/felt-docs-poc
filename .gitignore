@@ -1,0 +1,14 @@
+node_modules/
+sources/
+data/artifacts/
+packages/api/src/artifacts.generated.json
+
+# build output
+dist/
+.astro/
+.wrangler/
+*.tsbuildinfo
+
+# env
+.env
+.env.*

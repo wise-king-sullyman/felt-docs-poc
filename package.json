@@ -1,0 +1,26 @@
+{
+  "name": "felt-docs-poc",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "POC: pinned docs sources → three producers → ingest/merge → Hono API (Cloudflare Workers) → Astro SSG site (Pages). One component (Tabs), three sources.",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "sync": "node scripts/sync-sources.mjs",
+    "build:artifacts": "node --import tsx scripts/build-artifacts.mjs",
+    "ingest": "node --import tsx scripts/ingest.mjs",
+    "build": "node --import tsx scripts/build.mjs",
+    "dev:api": "npm run dev --workspace @felt/api",
+    "dev:site": "npm run dev --workspace @felt/site",
+    "preview": "npm run preview --workspace @felt/site",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
+  }
+}

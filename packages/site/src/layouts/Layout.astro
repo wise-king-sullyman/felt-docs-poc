@@ -1,0 +1,48 @@
+---
+// PF CSS first so the POC chrome styles in global.css can win where they overlap.
+import '@patternfly/patternfly/patternfly.css';
+import '../styles/global.css';
+
+interface Props {
+  title: string;
+  description?: string;
+  /** Set when the page renders web component demos (WC tab present). */
+  rhds?: boolean;
+}
+
+// Pinned alongside @rhds/elements@5.0.0 (the tokens package version resolved
+// by the site's lockfile — recorded here since it is a site-side concern).
+const RHDS_TOKENS_VERSION = '3.2.0';
+
+const { title, description, rhds } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="generator" content={Astro.generator} />
+    <title>{title}</title>
+    {description && <meta name="description" content={description} />}
+    {rhds && <link rel="stylesheet" href={`https://cdn.jsdelivr.net/npm/@rhds/tokens@${RHDS_TOKENS_VERSION}/css/global.css`} />}
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="site-header__home" href="/">felt-docs<span class="site-header__dash">-poc</span></a>
+      <nav class="site-header__nav">
+        <a href="/components">Components</a>
+        <a href="/api/openapi.json">API</a>
+      </nav>
+    </header>
+    <main class="site-main">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <p>
+        felt-docs-poc · three pinned sources → producers → ingest → Hono API → Astro SSG. Minimal POC chrome; PatternFly and
+        RHDS styles belong to their demos.
+      </p>
+    </footer>
+  </body>
+</html>

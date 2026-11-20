@@ -1,0 +1,13 @@
+---
+import { renderMdx } from '../lib/mdx.ts';
+import { mdxComponents } from './react/MDXComponents.tsx';
+
+interface Props {
+  body: string;
+}
+
+const { body } = Astro.props;
+const html = await renderMdx(body, mdxComponents);
+---
+
+<div class="mdx-body" set:html={html} />

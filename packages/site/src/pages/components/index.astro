@@ -1,0 +1,27 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { apiFetch, type PageSummary } from '../../lib/api.ts';
+import { renderDescription } from '../../lib/mdx.ts';
+
+const { pages } = await apiFetch<{ section: string; pages: PageSummary[] }>('/api/latest/components');
+const descriptions = await Promise.all(pages.map((p) => renderDescription(p.description)));
+---
+
+<Layout title="Components — felt-docs-poc" description="Components documented by the felt-docs POC.">
+  <h1>Components</h1>
+  <ul class="component-list">
+    {
+      pages.map((page, i) => (
+        <li>
+          <a href={`/components/${page.id}`}>{page.title}</a>
+          {descriptions[i] && <div class="muted" set:html={descriptions[i]} />}
+          <div class="component-list__tabs">
+            {page.tabs.map((t) => (
+              <span class="pill">{t.label}</span>
+            ))}
+          </div>
+        </li>
+      ))
+    }
+  </ul>
+</Layout>

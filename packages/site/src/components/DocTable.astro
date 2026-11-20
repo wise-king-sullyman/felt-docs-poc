@@ -1,0 +1,48 @@
+---
+import type { Table } from '@felt/contract';
+
+interface Props {
+  id: string;
+  table: Table;
+}
+
+const { id, table } = Astro.props;
+
+/** Tiny inline-markdown renderer for table cells (code, bold, links). */
+function inlineMd(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, text: string, href: string) => {
+      const url = href.startsWith('/') ? `https://www.patternfly.org${href}` : href;
+      return `<a href="${url}" target="_blank" rel="noopener">${text}</a>`;
+    })
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+}
+---
+
+<div class="doctable" id={`table-${id}`}>
+  <h3>{table.title}</h3>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          {table.columns.map((column) => <th scope="col" set:html={inlineMd(column)} />)}
+        </tr>
+      </thead>
+      <tbody>
+        {
+          table.rows.map((row) => (
+            <tr>
+              {row.cells.map((cell) => (
+                <td set:html={inlineMd(cell)} />
+              ))}
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+</div>

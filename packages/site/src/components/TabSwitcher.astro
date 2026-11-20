@@ -1,0 +1,69 @@
+---
+/**
+ * Tab switcher across the framework panels (HTML / React / WC). All panels are
+ * server-rendered; a small script toggles visibility. Slots use the contract's
+ * fixed tab ids (html | react | wc).
+ */
+interface Props {
+  tabs: { id: string; label: string }[];
+}
+
+const { tabs } = Astro.props;
+const ids = tabs.map((t) => t.id);
+const first = tabs[0]?.id;
+---
+
+<div class="tabswitcher" data-tabswitcher>
+  <div class="tabswitcher__list" role="tablist" aria-label="Framework">
+    {
+      tabs.map((t) => (
+        <button
+          type="button"
+          role="tab"
+          id={`tabbtn-${t.id}`}
+          class="tabswitcher__tab"
+          data-tab={t.id}
+          aria-selected={t.id === first ? 'true' : 'false'}
+          aria-controls={`tabpanel-${t.id}`}
+        >
+          {t.label}
+        </button>
+      ))
+    }
+  </div>
+
+  {
+    ids.includes('html') && (
+      <div role="tabpanel" id="tabpanel-html" data-panel="html" class="tabswitcher__panel" aria-labelledby="tabbtn-html" hidden={first !== 'html'}>
+        <slot name="html" />
+      </div>
+    )
+  }
+  {
+    ids.includes('react') && (
+      <div role="tabpanel" id="tabpanel-react" data-panel="react" class="tabswitcher__panel" aria-labelledby="tabbtn-react" hidden={first !== 'react'}>
+        <slot name="react" />
+      </div>
+    )
+  }
+  {
+    ids.includes('wc') && (
+      <div role="tabpanel" id="tabpanel-wc" data-panel="wc" class="tabswitcher__panel" aria-labelledby="tabbtn-wc" hidden={first !== 'wc'}>
+        <slot name="wc" />
+      </div>
+    )
+  }
+</div>
+
+<script>
+  for (const switcher of document.querySelectorAll<HTMLElement>('[data-tabswitcher]')) {
+    const buttons = [...switcher.querySelectorAll<HTMLButtonElement>('[data-tab]')];
+    const panels = [...switcher.querySelectorAll<HTMLElement>('[data-panel]')];
+    for (const button of buttons) {
+      button.addEventListener('click', () => {
+        for (const b of buttons) b.setAttribute('aria-selected', String(b === button));
+        for (const panel of panels) panel.hidden = panel.dataset.panel !== button.dataset.tab;
+      });
+    }
+  }
+</script>

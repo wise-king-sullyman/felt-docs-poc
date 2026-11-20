@@ -1,0 +1,111 @@
+---
+import type { Tab } from '@felt/contract';
+import MdxBody from './MdxBody.astro';
+import CodeBlock from './CodeBlock.astro';
+import DocTable from './DocTable.astro';
+import ReactIsland from './react/ReactIsland.tsx';
+
+interface Props {
+  tab: Tab;
+}
+
+const { tab } = Astro.props;
+const tableEntries = Object.entries(tab.tables ?? {});
+const tableIds = tableEntries.map(([id]) => id);
+const exampleIds = tab.examples.map((e) => e.id);
+const hasDemos = tab.examples.some((e) => e.renderedHtml || e.component);
+const propComponents = (tab.props ?? []).map((p) => p.component);
+---
+
+<section class="tabpanel">
+  <MdxBody body={tab.body} />
+
+  {
+    hasDemos && (
+      <section class="examples" aria-label="Examples">
+        <h2>Examples</h2>
+        {tab.examples.map((example) => (
+          <article class="example" id={`example-${example.id}`}>
+            <h3>{example.name}</h3>
+            {example.description && <p class="example__description">{example.description}</p>}
+            {example.flags && example.flags.length > 0 && (
+              <p class="example__flags">
+                {example.flags.map((f) => (
+                  <span class={`flag flag--${f}`}>{f === 'isDeprecated' ? 'deprecated' : 'beta'}</span>
+                ))}
+              </p>
+            )}
+            {example.renderedHtml ? (
+              <div class="example__stage" set:html={example.renderedHtml} />
+            ) : example.component ? (
+              <div class="example__stage example__stage--react">
+                <ReactIsland client:visible component={example.component} />
+              </div>
+            ) : null}
+            <p class="example__source-label">Source ({example.lang})</p>
+            <CodeBlock code={example.source} lang={example.lang} />
+          </article>
+        ))}
+      </section>
+    )
+  }
+
+  {
+    tableEntries.length > 0 && (
+      <section class="tables" aria-label="Usage tables">
+        <h2>Usage</h2>
+        {tableEntries.map(([id, table]) => (
+          <DocTable id={id} table={table} />
+        ))}
+      </section>
+    )
+  }
+
+  {
+    (tab.props ?? []).length > 0 && (
+      <section class="props" aria-label="Props">
+        <h2>Props</h2>
+        <p class="props__hint">
+          From react-docgen over the pinned <code>@patternfly/react-core</code> type declarations. Components:{' '}
+          {propComponents.join(', ')}.
+        </p>
+        {tab.props.map((propsTable) => (
+          <details class="props__table" open={propsTable.component === 'Tabs'}>
+            <summary>
+              {propsTable.component} <span class="props__count">({propsTable.props.length} props)</span>
+            </summary>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Default</th>
+                    <th scope="col">Description</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {propsTable.props.map((p) => (
+                    <tr class={p.deprecated ? 'is-deprecated' : undefined}>
+                      <td>
+                        <code>{p.name}</code>{p.required && <span class="required" title="Required"> *</span>}
+                        {p.deprecated && <span class="flag flag--isDeprecated">deprecated</span>}
+                      </td>
+                      <td>
+                        <code>{p.type}</code>
+                      </td>
+                      <td>{p.defaultValue ? <code>{p.defaultValue}</code> : <span class="muted">—</span>}</td>
+                      <td class="props__description">{p.description}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        ))}
+      </section>
+    )
+  }
+</section>
+
+{tableIds.length === 0 && exampleIds.length === 0 && propComponents.length === 0 && <p class="muted">(no structured content)</p>}

@@ -1,0 +1,57 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { apiFetch, type VersionIndex } from '../lib/api.ts';
+import { renderDescription } from '../lib/mdx.ts';
+
+const index = await apiFetch<VersionIndex>('/api/latest');
+const componentIndex = await apiFetch<
+  { section: string; id: string; title: string; tabs: { id: string; label: string; examples: number; tables: number; props: number }[] }[]
+>('/api/latest/component-index.json');
+
+const pages = index.sections.flatMap((s) => s.pages);
+const descriptions = await Promise.all(pages.map((p) => renderDescription(p.description)));
+const tabs = componentIndex.flatMap((d) => d.tabs);
+const examples = tabs.reduce((sum, t) => sum + t.examples, 0);
+const tableCount = tabs.reduce((sum, t) => sum + t.tables, 0);
+const propCount = tabs.reduce((sum, t) => sum + t.props, 0);
+---
+
+<Layout title="felt-docs-poc" description="POC: one component, three documentation sources, one static site.">
+  <section class="hero">
+    <h1>felt-docs-poc</h1>
+    <p>
+      One component (Tabs) documented three ways — PatternFly HTML/CSS, PatternFly React, and Red Hat Design System web
+      components — through pinned sources, three independent producers, a merged Hono API, and a fully static Astro site.
+    </p>
+  </section>
+
+  <div class="pipeline" aria-label="Architecture">pinned sources ──▶ 3 producers ──▶ ingest (validate + merge) ──▶ Hono API (Workers) ──▶ Astro SSG (Pages)</div>
+
+  <div class="stats">
+    <div class="stat"><div class="stat__value">{index.producers.length}</div><div class="stat__label">producers</div></div>
+    <div class="stat"><div class="stat__value">{pages.length}</div><div class="stat__label">documented components</div></div>
+    <div class="stat"><div class="stat__value">{tabs.length}</div><div class="stat__label">framework tabs</div></div>
+    <div class="stat"><div class="stat__value">{examples}</div><div class="stat__label">rendered examples</div></div>
+    <div class="stat"><div class="stat__value">{tableCount}</div><div class="stat__label">usage tables</div></div>
+    <div class="stat"><div class="stat__value">{propCount}</div><div class="stat__label">props documented</div></div>
+  </div>
+
+  <section>
+    <h2>Pages</h2>
+    <ul class="component-list">
+      {
+        pages.map((page, i) => (
+          <li>
+            <a href={`/components/${page.id}`}>{page.title}</a>
+            {descriptions[i] && <div class="muted" set:html={descriptions[i]} />}
+            <div class="component-list__tabs">
+              {page.tabs.map((t) => (
+                <span class="pill">{t.label}</span>
+              ))}
+            </div>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+</Layout>

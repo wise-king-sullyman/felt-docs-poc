@@ -1,0 +1,91 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import TabSwitcher from '../../components/TabSwitcher.astro';
+import TabPanel from '../../components/TabPanel.astro';
+import { apiFetch, type PageSummary, type ProducerSummary, type Doc } from '../../lib/api.ts';
+
+export async function getStaticPaths() {
+  const { pages } = await apiFetch<{ section: string; pages: PageSummary[] }>('/api/latest/components');
+  return pages.map((page) => ({ params: { id: page.id } }));
+}
+
+import { renderDescription } from '../../lib/mdx.ts';
+import RhdsScripts from '../../components/RhdsScripts.astro';
+
+const { id } = Astro.params;
+const doc = await apiFetch<Doc>(`/api/latest/components/${id}`);
+const { producers } = await apiFetch<{ producers: ProducerSummary[] }>('/api/latest');
+const descriptionHtml = await renderDescription(doc.description);
+
+const tabById = Object.fromEntries(doc.tabs.map((tab) => [tab.id, tab]));
+
+// Provenance per tab: the ingest merge records the producer id in tab metadata.
+const producerById = Object.fromEntries(producers.map((p) => [p.id, p]));
+const producerFor = (tabId: string): ProducerSummary | undefined => {
+  const meta = tabById[tabId]?.metadata as Record<string, unknown> | undefined;
+  return meta && typeof meta.producerId === 'string' ? producerById[meta.producerId] : undefined;
+};
+
+const wcTab = tabById.wc;
+// The WC panel loads RHDS elements itself (RhdsScripts); the layout only
+// needs to provide the pinned tokens stylesheet.
+const rhds = wcTab ? true : undefined;
+---
+
+<Layout title={`${doc.title} — felt-docs-poc`} description={doc.description} rhds={rhds}>
+  <article class="doc">
+    <header class="doc__header">
+      <p class="doc__section">{doc.section}</p>
+      <h1>{doc.title}</h1>
+      {descriptionHtml && <div class="doc__description" set:html={descriptionHtml} />}
+      <ul class="doc__sources">
+        {
+          doc.tabs.map((tab) => {
+            const producer = producerFor(tab.id);
+            return (
+              <li>
+                <strong>{tab.label}</strong>
+                {' ← '}
+                {producer ? (
+                  <>
+                    <a href={`${producer.sourceUrl}/tree/${producer.sourceCommit}`} target="_blank" rel="noopener">
+                      {producer.package}
+                    </a>
+                    <code>@{producer.sourceCommit.slice(0, 10)}</code>
+                  </>
+                ) : (
+                  <span class="muted">unknown producer</span>
+                )}
+              </li>
+            );
+          })
+        }
+      </ul>
+    </header>
+
+    <TabSwitcher tabs={doc.tabs}>
+      {
+        tabById.html && (
+          <Fragment slot="html">
+            <TabPanel tab={tabById.html} />
+          </Fragment>
+        )
+      }
+      {
+        tabById.react && (
+          <Fragment slot="react">
+            <TabPanel tab={tabById.react} />
+          </Fragment>
+        )
+      }
+      {
+        tabById.wc && (
+          <Fragment slot="wc">
+            <TabPanel tab={tabById.wc} />
+            <RhdsScripts />
+          </Fragment>
+        )
+      }
+    </TabSwitcher>
+  </article>
+</Layout>

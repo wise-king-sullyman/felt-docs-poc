@@ -1,0 +1,17 @@
+{
+  "name": "@felt/producer-rhds",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Red Hat Design System producer: flattens uxdot-pattern docs into MDX body + inlined web component demos.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@felt/contract": "0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  }
+}

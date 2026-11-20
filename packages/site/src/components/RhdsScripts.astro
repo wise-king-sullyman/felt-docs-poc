@@ -1,0 +1,35 @@
+---
+/**
+ * Loads the RHDS web components the WC demos rely on — bundled by Astro/vite
+ * from the pinned npm package (@rhds/elements@5.0.0), per the plan's
+ * bundle-npm fallback for CDN loading. Also re-implements the link-to-tab
+ * demo's hash activation (its original script is uxdot-specific and is kept
+ * only in the displayed source).
+ */
+---
+
+<script>
+  import '@rhds/elements/rh-tabs/rh-tabs.js';
+  import '@rhds/elements/rh-code-block/rh-code-block.js';
+
+  // Activate a tab (or a tab containing the hash target) from the URL hash.
+  // Adapted from the RHDS "link to tab" pattern demo.
+  function activateTabByHash() {
+    const { hash } = location;
+    if (!hash) return;
+    const hashTarget = document.querySelector(hash);
+    const tabs = hashTarget?.closest('rh-tabs');
+    if (!tabs) return;
+    const RhTab = customElements.get('rh-tab');
+    if (RhTab && hashTarget instanceof RhTab) {
+      tabs.select(hashTarget);
+    } else {
+      const panel = hashTarget?.closest('rh-tab-panel');
+      const panels = [...tabs.querySelectorAll('rh-tab-panel')];
+      const index = panels.indexOf(panel);
+      if (index >= 0) tabs.select(index);
+    }
+  }
+  addEventListener('hashchange', activateTabByHash);
+  activateTabByHash();
+</script>
