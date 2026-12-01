@@ -1,0 +1,29 @@
+{
+  "name": "@felt/central-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The central API for the felt-docs POC (Cloudflare Worker). Producers register with it; on every start it pulls their artifacts, validates and merges them, and serves the bundle. Restarting it is the rebuild.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "start": "node --import tsx src/node.ts",
+    "deploy": "wrangler deploy",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@felt/api": "0.1.0",
+    "@felt/contract": "0.1.0",
+    "@hono/zod-openapi": "^1.6.3",
+    "hono": "^4.13.0"
+  },
+  "devDependencies": {
+    "@hono/node-server": "^1.11.0",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0",
+    "vitest": "^5.1.0",
+    "wrangler": "^4.165.0"
+  }
+}

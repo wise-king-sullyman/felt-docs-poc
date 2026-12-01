@@ -1,12 +1,8 @@
-import { cors } from 'hono/cors';
-import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
+import { createRoute } from '@hono/zod-openapi';
+import { z } from '@hono/zod-openapi';
+import { createBaseApp, hasValidApiKey, jsonBody, jsonContent } from '@felt/api';
 import type { ArtifactsBundle, Doc } from '@felt/contract';
-
-/** Response descriptor helper (equivalent of hono-openapi's jsonContent). */
-const jsonContent = (schema: z.ZodTypeAny, description: string) => ({
-  description,
-  content: { 'application/json': { schema } },
-});
+import type { Stores } from './stores.ts';
 
 export const VERSIONS = ['latest'] as const;
 
@@ -31,18 +27,27 @@ const PageSummarySchema = z.object({
   tabs: z.array(TabSummarySchema),
 });
 const SectionSummarySchema = z.object({ id: z.string(), pages: z.array(PageSummarySchema) });
+const ProducerSummarySchema = z.object({
+  id: z.string(),
+  package: z.string(),
+  version: z.string(),
+  sourceCommit: z.string(),
+  sourceUrl: z.string(),
+});
 const VersionIndexSchema = z.object({
   version: z.string(),
   sections: z.array(SectionSummarySchema),
-  producers: z.array(
-    z.object({
-      id: z.string(),
-      package: z.string(),
-      version: z.string(),
-      sourceCommit: z.string(),
-      sourceUrl: z.string(),
-    }),
-  ),
+  producers: z.array(ProducerSummarySchema),
+});
+
+const RegistrationSchema = z.object({
+  id: z.enum(['core', 'react', 'rhds']),
+  url: z.string().min(1),
+});
+const RegistrationEntrySchema = z.object({
+  id: z.string(),
+  url: z.string(),
+  registeredAt: z.string(),
 });
 
 const ExampleSchema = z.object({
@@ -117,13 +122,20 @@ const ComponentIndexSchema = z.array(
 // App
 // ---------------------------------------------------------------------------
 
-export function createApp(bundle: ArtifactsBundle) {
-  const app = new OpenAPIHono();
+export interface CentralAppOptions {
+  /** Storage for the producer registry (POST/GET /api/registry). */
+  stores: Stores;
+  /** The merged bundle this process serves (fixed until the next restart). */
+  bundle: ArtifactsBundle;
+}
 
-  app.use('/api/*', cors());
-  app.use('/api/*', async (c, next) => {
-    await next();
-    c.header('Cache-Control', 'public, max-age=300');
+export function createCentralApp(options: CentralAppOptions) {
+  const { stores, bundle } = options;
+
+  const app = createBaseApp({
+    title: 'felt-docs-poc central API',
+    description:
+      'Producers register here; on every start the central API pulls their artifacts, validates and merges them, and serves the bundle. Restarting the API is the rebuild.',
   });
 
   const docs = bundle.docs;
@@ -151,8 +163,9 @@ export function createApp(bundle: ArtifactsBundle) {
     }),
     (c) =>
       c.json({
-        name: 'felt-docs-poc API',
-        description: 'Docs artifacts from three producers (PatternFly core, PatternFly React, RHDS), merged at ingest.',
+        name: 'felt-docs-poc central API',
+        description:
+          'Docs artifacts from three producers (PatternFly core, PatternFly React, RHDS), merged at boot from registered producers.',
         formatVersion: bundle.formatVersion,
         versions: [...VERSIONS],
       }),
@@ -168,18 +181,47 @@ export function createApp(bundle: ArtifactsBundle) {
     (c) => c.json([...VERSIONS]),
   );
 
-  // GET /api/openapi.json — spec is generated lazily at request time, so it
-  // includes every route registered below. Must be registered before the
-  // parameterized /api/{version} route to win the path match.
-  app.doc('/api/openapi.json', {
-    openapi: '3.1.0',
-    info: {
-      title: 'felt-docs-poc API',
-      version: '0.1.0',
-      description:
-        'POC API: three producers (PatternFly core, PatternFly React, RHDS) → ingest merge → this read-only API. Single "latest" version.',
+  // POST /api/registry — producer registration (control plane, api-key protected)
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/api/registry',
+      request: { body: jsonBody(RegistrationSchema, 'Producer registration') },
+      responses: {
+        201: jsonContent(z.object({ registered: z.string(), url: z.string() }), 'Registered'),
+        400: jsonContent(ErrorSchema, 'Invalid registration body'),
+        401: jsonContent(ErrorSchema, 'Invalid or missing x-api-key'),
+        422: jsonContent(ErrorSchema, 'Invalid registration url'),
+      },
+    }),
+    async (c) => {
+      if (!hasValidApiKey(c)) {
+        return c.json(notFound('invalid or missing x-api-key'), 401);
+      }
+      const registration = c.req.valid('json');
+      try {
+        new URL(registration.url);
+      } catch {
+        return c.json(notFound(`url is not a valid absolute URL: ${registration.url}`), 422);
+      }
+      await stores.registry.upsert({
+        ...registration,
+        registeredAt: new Date().toISOString(),
+      });
+      // Registrations take effect at the next start (the restart is the rebuild).
+      return c.json({ registered: registration.id, url: registration.url }, 201);
     },
-  });
+  );
+
+  // GET /api/registry — list registered producers
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/api/registry',
+      responses: { 200: jsonContent(z.array(RegistrationEntrySchema), 'Registered producers') },
+    }),
+    async (c) => c.json(await stores.registry.list()),
+  );
 
   // GET /api/{version}/component-index.json — cross-cutting index
   app.openapi(

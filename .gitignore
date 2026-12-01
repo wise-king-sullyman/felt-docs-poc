@@ -1,10 +1,13 @@
 node_modules/
-sources/
-data/artifacts/
-packages/api/src/artifacts.generated.json
+
+# producer artifacts (generated from the vendored sources/)
+dist/
+
+# central-api runtime state (registry persistence; the snapshot seed in
+# src/artifacts.generated.json is committed as the last-known-good bundle)
+packages/central-api/.registry.json
 
 # build output
-dist/
 .astro/
 .wrangler/
 *.tsbuildinfo

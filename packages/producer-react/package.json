@@ -7,7 +7,13 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "scripts": {
+    "sync": "node scripts/sync.mjs",
+    "produce": "node --import tsx scripts/produce.mjs",
+    "start": "node --import tsx scripts/start.mjs"
+  },
   "dependencies": {
+    "@felt/api": "0.1.0",
     "@felt/contract": "0.1.0",
     "react-docgen-typescript": "^2.4.0"
   },

@@ -1,0 +1,10 @@
+{
+  "$comment": "This producer's identity and pin. The sources/ directory contains the vendored upstream content at exactly this commit — there is no sync step; re-vendor deliberately when moving the pin.",
+  "id": "core",
+  "repo": "patternfly/patternfly",
+  "url": "https://github.com/patternfly/patternfly",
+  "commit": "4ac0c6ad3e3bfa851b2f2959c61d17ce97cc3c85",
+  "package": "@patternfly/patternfly",
+  "packageVersion": "6.7.0",
+  "port": 8791
+}

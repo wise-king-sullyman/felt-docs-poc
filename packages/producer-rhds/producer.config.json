@@ -1,0 +1,10 @@
+{
+  "$comment": "This producer's identity and pin. The sources/ directory contains the vendored upstream content at exactly this commit — there is no sync step; re-vendor deliberately when moving the pin.",
+  "id": "rhds",
+  "repo": "RedHat-UX/red-hat-design-system",
+  "url": "https://github.com/RedHat-UX/red-hat-design-system",
+  "commit": "5c2e8bdabf5bc0a718b033b83a4d387c9c53f28d",
+  "package": "@rhds/elements",
+  "packageVersion": "5.0.0",
+  "port": 8793
+}

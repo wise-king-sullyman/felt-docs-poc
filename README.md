@@ -1,138 +1,132 @@
 # felt-docs-poc
 
-POC for the v2 felt-docs architecture: **one component (Tabs) documented three ways** — PatternFly HTML/CSS, PatternFly React, and Red Hat Design System web components — through pinned sources, three independent producers, a merged Hono API on Cloudflare Workers, and a fully static Astro site for Cloudflare Pages.
+POC for the v2 felt-docs architecture: **one component (Tabs) documented three ways** — PatternFly HTML/CSS, PatternFly React, and Red Hat Design System web components.
+
+Each producer is a **standalone package** that owns its pinning, syncing, and artifact. Producers **register** with the **central API** (control plane, API-key protected); the central API **pulls and merges** their artifacts **on every start** — restarting it is the rebuild. A fully static Astro site consumes the central API at build time.
 
 Source issue: FELT-123 (spike; parent FELT-112).
 
 ```
-pinned sources ──▶ 3 producers ──▶ ingest (validate + merge) ──▶ Hono API (Workers) ──▶ Astro SSG (Pages)
-
-  patternfly/patternfly ──▶ producer-core  ──┐
-  patternfly/patternfly-react ─▶ producer-react ─┤├─ zod-validated JSON artifacts ─▶ merge by section+id / tab id
-  RedHat-UX/red-hat-design-system ─▶ producer-rhds ─┘                            (html | react | wc)
+                 ┌───────────────────────── @felt/api (framework) ─────────────────────────┐
+                 │  app conventions · API-key auth · producer server factory · clients     │
+                 └──────────────┬──────────────────────────────────┬──────────────────────┘
+                                │ consumed by                      │ consumed by
+              ┌─────────────────┼─────────────────┐                │
+              ▼                 ▼                 ▼                ▼
+      producer-core      producer-react     producer-rhds    @felt/central-api (Worker)
+      (own pin/sync/     (own pin/sync/    (own pin/sync/    · POST /api/registry (api-key)
+       produce/serve,     …                 …                · GET  /api/registry
+       self-registers)                                      · bootstrap on every start:
+                                                             pull → validate → merge → serve
+                                                             (restart = rebuild)
+                                                                        │
+                                                                        ▼
+                                                             site build (Astro SSG, fetch-only)
 ```
 
 ## Quick start
 
 ```sh
 npm install
-npm run sync        # fetch pinned source files → sources/ (gitignored)
-npm run build       # artifacts → ingest → serve API locally → build site (one command)
-npm test            # contract + API tests (vitest)
-
-# local verification (deploy-like):
-npm run dev:api     # wrangler dev (workerd) on :8787
-npm run preview     # astro preview of packages/site/dist on :4321
+npm run build       # full chain (see below)
+npm test            # contract + central-api tests (vitest)
 ```
 
-`npm run build` starts the Hono app in-process (via `@hono/node-server`) on `:8788` and builds the site against it, so the site's data comes **exclusively from the API at build time** (`API_BASE_URL`). For `astro dev`, run `node --import tsx scripts/dev-api.mjs` first.
+Upstream sources are **vendored** into each producer's `sources/` directory at the pinned commits recorded in each `producer.config.json` — there is no sync step; a fresh clone works offline. Moving a pin means re-vendoring deliberately.
 
-Deploy (not executed in the POC; verified locally with `wrangler dev` + `astro preview`):
+The build chain (`scripts/build.mjs`):
+
+1. Starts the three producers (each: produce → serve `dist/artifact.json` on its port → self-register, retrying until the central API is up)
+2. Starts the central API — boot #1 pulls from the persisted registry (which points at the producer ports)
+3. Waits until all three producers are registered
+4. **Restarts the central API — the restart is the rebuild**; boot #2 pulls all three artifacts, merges, and writes the snapshot
+5. Builds the site against the central API
+6. Tears everything down
 
 ```sh
-npm run deploy --workspace @felt/api   # wrangler deploy → Workers
-npx wrangler pages deploy packages/site/dist   # → Pages
+# local, deploy-like verification:
+npm run dev:api     # central API under node on :8787, serving the last snapshot (no pulling)
+npm run dev:site    # astro dev
+npm run preview     # astro preview of packages/site/dist
+
+# or run the central API as a real Worker:
+npm run dev --workspace @felt/central-api   # wrangler dev (workerd) + local KV
 ```
 
 ## Repo layout
 
 ```
-sources.lock.json          # repo + commit + file paths per source (the pin)
-scripts/sync-sources.mjs   # fetch pinned files → sources/ (gitignored; raw.githubusercontent.com)
-scripts/build-artifacts.mjs# run 3 producers → data/artifacts/<producer>.json
-scripts/ingest.mjs         # validate + merge → packages/api/src/artifacts.generated.json
-scripts/build.mjs          # one-command chain: artifacts → ingest → API → site
-scripts/dev-api.mjs        # node server for the API (astro dev / ad-hoc use)
-packages/contract          # zod schemas, types, formatVersion, merge logic (+ tests)
-packages/producer-core     # PF core: md → MDX, hbs → static HTML, tables → JSON
-packages/producer-react    # PF React: md → MDX, curated demos, react-docgen props
-packages/producer-rhds     # RHDS: flatten uxdot-pattern, inline demo HTML
-packages/api               # Hono worker (+ generated artifacts module, OpenAPI, tests)
-packages/site              # Astro SSG (tab switcher, MDX renderer, demo islands, tables)
-data/artifacts/            # generated (gitignored)
+packages/
+├── contract/            # shared zod schemas, types, formatVersion, merge logic
+├── api/                 # @felt/api — the API framework (no endpoints of its own)
+│   ├── .                # createBaseApp, jsonContent/jsonBody, API-key helpers
+│   ├── ./client         # registerProducer(), fetchArtifact() (fetch-only)
+│   └── ./node           # startProducerServer(), serveApp() (node-only)
+├── central-api/         # @felt/central-api — the central API (Cloudflare Worker)
+│   ├── src/app.ts       #   GET endpoints + POST/GET /api/registry
+│   ├── src/bootstrap.ts #   pull → validate → merge (runs on every start)
+│   ├── src/index.ts     #   workerd entry (bootstrap lazily on first request)
+│   ├── src/node.ts      #   node entry (bootstrap at start + snapshot + serve)
+│   └── src/artifacts.generated.json   # committed last-known-good bundle (seed)
+├── producer-core/       # standalone: producer.config.json (pin + port),
+├── producer-react/      #   sources/ (vendored upstream content, committed),
+├── producer-rhds/       #   dist/artifact.json (generated), scripts: produce | start
+└── site/                # Astro SSG (unchanged)
+scripts/build.mjs        # the chain described above
 ```
 
-## The three sources (pinned in `sources.lock.json`)
+## Producers
 
-| Tab | Source | Pinned commit | Content |
+Each producer package owns everything about itself:
+
+| Package | Vendored source (pin in its own `producer.config.json`) | Port | Output |
 |---|---|---|---|
-| HTML | `patternfly/patternfly` | `4ac0c6ad` | `examples/Tabs.md` → MDX body, 3 pre-rendered hbs demos (Default, Box, Vertical), 7 usage tables |
-| React | `patternfly/patternfly-react` | `5276afd0` | `examples/Tabs.md` → MDX body, 3 curated demo islands (TabsDefault/Vertical/Dynamic), react-docgen props for 7 components |
-| Web Components | `RedHat-UX/red-hat-design-system` | `5c2e8bd` | `docs/patterns/tabs` → MDX body (rh-alert → admonition), 2 inlined pattern demos |
+| `producer-core` | `patternfly/patternfly@4ac0c6ad` | 8791 | MDX body, 3 pre-rendered hbs demos, 7 usage tables |
+| `producer-react` | `patternfly/patternfly-react@5276afd0` | 8792 | MDX body, 3 curated demo components, react-docgen props |
+| `producer-rhds` | `RedHat-UX/red-hat-design-system@5c2e8bd` | 8793 | MDX body (rh-alert → admonition), 2 inlined pattern demos |
 
-Matching published package versions are pinned in the site (`@patternfly/react-core@6.7.1-prerelease.1`, `@patternfly/patternfly@^6.7.0`, `@rhds/elements@5.0.0`) so demos render with the CSS/components of the same release train as the pinned commits.
-
-## Artifact contract (v0)
-
-Producers emit JSON validated by `packages/contract` (zod). `formatVersion: 1` is enforced at ingest; unknown versions are rejected.
-
-```ts
-{
-  formatVersion: 1,
-  producer: { id: 'core' | 'react' | 'rhds', package, version, sourceCommit, sourceUrl },
-  docs: [{
-    section: 'components' | 'patterns',
-    id: 'tabs',
-    title: 'Tabs',
-    tabs: [{
-      id: 'html' | 'react' | 'wc',        // merge key
-      label: string,
-      body: string,                        // MDX
-      examples: [{ id, name, lang, source, renderedHtml?, component? }],
-      tables: { [key]: { title, columns, rows } },
-      props: [{ component, props: [{ name, type, description, ... }] }],
-      metadata: { producerId, ... }        // producer-specific (e.g. CDN modules)
-    }]
-  }]
-}
+```sh
+npm run produce --workspace @felt/producer-core  # validate + write dist/artifact.json
+npm run start --workspace @felt/producer-core    # produce → serve it → self-register with the central API
 ```
 
-Ingest merges producer docs by `section + id`; tabs are the merge key. Conflicts are logged and last-wins.
+Producers depend only on `@felt/contract` (schemas) and `@felt/api` (framework). They could be split into separate repos without touching the central API or each other; their sync and markdown-parsing helpers are deliberately duplicated per package to keep them self-contained.
 
-## API (Hono on Workers, `packages/api`)
+## Central API
 
-Read-only and stateless: the validated, merged bundle is baked in as a generated JSON module. CORS and cache headers enabled. OpenAPI 3.1 spec generated from zod via `@hono/zod-openapi`.
-
-- `GET /api` · `GET /api/openapi.json`
-- `GET /api/versions` → `["latest"]`
-- `GET /api/{version}` → sections + pages + producer provenance
-- `GET /api/{version}/{section}` → page listing
-- `GET /api/{version}/{section}/{page}` → merged doc with all tabs
-- `GET /api/{version}/{section}/{page}/{tab}` → tab detail
-- `GET /api/{version}/{section}/{page}/props?component=Tabs` → props tables
-- `GET /api/{version}/{section}/{page}/examples/{exampleId}` → example detail
-- `GET /api/{version}/component-index.json` → cross-cutting index
-
-Tests: `app.request()` route tests, contract validation, and the 3-producers → 3-tabs merge test.
+- **Registration** (`POST /api/registry`, `x-api-key` vs `FELT_INGEST_KEY`): producers register `{ id, url }` — existence only, no data. Re-registering updates the URL (acts as a heartbeat). Registrations persist (KV under workerd, `.registry.json` under node) and **take effect at the next start**.
+- **Bootstrap on every start** (the rebuild): load the registry → fetch each producer's artifact → validate against the contract → merge in deterministic producer-id order → store and serve. Restarts re-run it; there is no rebuild endpoint.
+  - Lenient by default: unreachable/invalid producers are logged and skipped.
+  - `FELT_STRICT_BUILD=1` (the chain sets it when `CI=true`): any producer failure aborts the boot (node exits non-zero).
+  - Zero successful producers always fails.
+  - `FELT_BOOTSTRAP_PULL=false`: serve the stored/snapshot bundle without pulling (used by `npm run dev:api`).
+- The node entry writes the merged bundle to `src/artifacts.generated.json` — the committed **last-known-good seed** the Worker bundles (served when KV is empty or bootstrap fails) and the test fixture.
+- Public GET endpoints (unchanged shapes): `/api`, `/api/versions`, `/api/openapi.json` (OpenAPI 3.1), `/api/{version}`, `.../{section}`, `.../{section}/{page}`, `.../{page}/{tab}`, `.../{page}/props?component=`, `.../{page}/examples/{id}`, `/api/{version}/component-index.json`.
 
 ## Site (Astro SSG, `packages/site`)
 
-- Static output; build-time fetch only via `API_BASE_URL` — the site never imports `sources/`.
-- **Remote MDX**: `lib/mdx.ts` compiles API body strings with `@mdx-js/mdx` (evaluate → React JSX runtime → `renderToStaticMarkup`). Components map provides `Admonition` (RHDS `rh-alert` transform).
-- Demos: React `client:visible` islands (3 curated, adapted from the pinned TSX into `src/demos/`); PF core HTML via `set:html`; RHDS web components via `set:html` + bundled element registrations (`RhdsScripts.astro`).
-- Props and usage tables render from structured JSON.
-- Tab switcher: server-rendered panels + a small vanilla script.
+Unchanged from the first iteration: static output; build-time fetch only via `API_BASE_URL`; remote MDX (`@mdx-js/mdx` evaluate → React runtime → static markup); React `client:visible` islands for the curated demos; `set:html` for PF core and RHDS demos; structured tables/props. See git history / the decisions below.
 
 ## Decisions & deviations worth knowing
 
-- **Producers may reformat freely** (sanctioned by the plan): PF hbs rendering uses the synced partials with minimal reimplementations of the upstream helpers (`pfv`, `ternary`, `inverse`, `unlessIfEquals`, `concat`); `pfIcon` renders a placeholder instead of inline SVG (not hit by the curated examples).
-- **producer-react props** come from react-docgen-typescript over the published package's type declarations (exact pinned version), filtered to component-declared props (React intrinsic attribute parents dropped).
-- **RHDS demos bundle from npm** instead of CDN: raw CDN files keep bare imports (lit/tslib) that browsers can't resolve, and esm.sh mis-serves the `@rhds/tokens` `.css.js` lit modules as raw CSS. This is the plan's sanctioned npm-bundle fallback; the pinned version matches the synced commit. Demo scripts in `renderedHtml` are stripped (they resolve bare specifiers only on the RHDS docs site); the verbatim source, scripts included, is displayed. The link-to-tab hash activation is re-implemented in `RhdsScripts.astro`.
-- **React 19** across the repo (unified to avoid two React copies breaking MDX SSR); `@patternfly/react-core@6.7.1-prerelease.1` supports it.
-- **Astro 6** (Astro 7 requires Node ≥ 22.23.4; the dev machine runs 22.21).
-- **PF CSS** is loaded globally (`@patternfly/patternfly/patternfly.css`); POC chrome styles are scoped to site classes.
-- The `css-shim.mjs` Node loader neutralizes `.css` imports during Astro's static generation (the prerender bundle natively imports PatternFly's react-styles wrappers).
-- RHDS emits `section: 'components'` (not 'patterns') so all three producers merge onto `/components/tabs`, per the POC goal.
+- **Sources are vendored, not synced** — each producer's `sources/` directory is committed content at the pinned commit (a fresh clone works offline and `git clean -xdf` is harmless). The earlier sync scripts were removed after they proved fragile (GitHub API rate limits on directory listings).
+- **Restart is the rebuild** — the central API has no rebuild endpoint; its bootstrap runs on every start (lazily on first request under workerd, since Workers have no boot hook).
+- **Registration is control-plane only** — producers POST their existence, never their data; the central API pulls at start.
+- **Producers self-register when their server starts**, with retry, so they may come up before the central API does.
+- **Merge order is deterministic** (contract producer-id order), independent of registration order.
+- The committed `artifacts.generated.json` seed keeps fresh clones, tests, and `wrangler dev` working without producers running.
+- `.dev.vars` in central-api holds the local dev ingest key (`felt-dev-ingest-key`); a real deploy would use `wrangler secret put FELT_INGEST_KEY` and `wrangler kv namespace create` for the `DOCS` binding.
+- Everything else carries over from the first iteration: RHDS demos bundled from the pinned npm package (esm.sh mis-serves `.css.js` lit modules), React 19, Astro 6 (Node 22.21), the `.css` loader shim for Astro's prerender, and minimal POC chrome.
 
 ## Acceptance criteria status
 
-1. ✅ `/components/tabs` shows three tabs (HTML/React/WC) from three independent producer artifacts
+1. ✅ `/components/tabs` shows three tabs (HTML/React/WC) from three independent producer packages
 2. ✅ Each tab has prose (MDX), ≥1 rendered example + code, structured tables/props where available
-3. ✅ Site data comes exclusively from the Hono API at build time; `site/` never imports `sources/`
-4. ✅ `/api/openapi.json` is valid OpenAPI 3.1; `formatVersion` enforced at ingest; merged endpoint returns 3 tabs
-5. ✅ Fully static site output (islands only for interactivity), verified with `wrangler dev` (workerd) + `astro preview`; deploy commands documented above but not executed
-6. ✅ One command chain (`npm run build`) reproduces artifacts → ingest → API → site
+3. ✅ Site data comes exclusively from the central API at build time; `site/` never imports `sources/`
+4. ✅ `/api/openapi.json` is valid OpenAPI 3.1; `formatVersion` enforced at bootstrap; merged endpoint returns 3 tabs
+5. ✅ Fully static site output (islands only for interactivity), verified with `wrangler dev` (workerd) + `astro preview`; deploy commands documented, not executed
+6. ✅ One command chain (`npm run build`) reproduces producers → registration → restart-pull → site
 
 ## Out of scope
 
-Search, version manifests/snapshots (single `latest`), R2/ingest-over-network, MCP adapter, auth, full content migration, design-system dogfooding of site chrome, per-repo preview sites.
+Search, version manifests/snapshots (single `latest`), R2, MCP adapter, auth beyond the ingest API key, full content migration, design-system dogfooding of site chrome, per-repo preview sites.

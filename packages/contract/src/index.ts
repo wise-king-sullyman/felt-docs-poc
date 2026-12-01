@@ -116,3 +116,6 @@ export function slugify(text: string): string {
       .replace(/^-+|-+$/g, '') || 'untitled'
   );
 }
+
+export { mergeArtifacts } from './merge.ts';
+export type { MergeConflict } from './merge.ts';

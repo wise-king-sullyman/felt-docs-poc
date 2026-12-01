@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 /**
  * Resolve the shipped type declarations for a Tabs component export. Docgen
  * runs against the published @patternfly/react-core type definitions (the
- * exact version pinned in sources.lock.json) so cross-package imports like
+ * exact version pinned in producer.config.json) so cross-package imports like
  * `../Button` resolve.
  */
 function resolveComponentDts(name: string): string | null {
