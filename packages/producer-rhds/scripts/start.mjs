@@ -22,6 +22,6 @@ await startProducerServer({
   port: config.port,
   registry: {
     baseUrl: process.env.CENTRAL_API_URL ?? 'http://127.0.0.1:8787',
-    apiKey: process.env.FELT_INGEST_KEY,
+    apiKey: process.env.FELT_INGEST_KEY ?? 'felt-dev-ingest-key',
   },
 });

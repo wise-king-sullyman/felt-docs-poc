@@ -16,7 +16,10 @@ import type { Stores } from './stores.ts';
  *  - Lenient by default: unreachable/invalid producers are logged and
  *    skipped; the API serves a partial bundle.
  *  - Strict (FELT_STRICT_BUILD=1): any producer failure aborts the boot.
- *  - Zero successful producers always fails (an empty bundle is never valid).
+ *  - Zero successful producers: serve the last-known-good bundle (stored or
+ *    seed) with a loud warning; fail only when there is no content to serve.
+ *    The build chain sets FELT_STRICT_BUILD=1 under CI, where staleness
+ *    should break the build rather than mask it.
  */
 
 export interface ProducerFailure {
@@ -93,11 +96,28 @@ export async function runBootstrap(stores: Stores, options: BootstrapOptions): P
     }
   }
 
-  if (artifacts.length === 0) {
-    // Zero successful producers is never a valid build result.
+  if (failures.length > 0 && options.strict) {
     throw new BootstrapError(failures);
   }
-  if (failures.length > 0 && options.strict) {
+
+  if (artifacts.length === 0) {
+    // No producer could be reached. Serve the last-known-good bundle if one
+    // exists (loudly — this is stale content, not a fresh pull); otherwise
+    // there is nothing valid to serve and the boot fails.
+    const stored = await stores.bundle.get();
+    const fallback = stored && stored.docs.length > 0 ? stored : options.seed;
+    if (fallback.docs.length > 0) {
+      console.warn(
+        `[bootstrap] no producers reachable (${failures.map((f) => f.id).join(', ')}) — serving the last-known-good bundle`,
+      );
+      return {
+        bundle: fallback,
+        pulled: false,
+        usedSeed: fallback === options.seed,
+        partial: true,
+        failures,
+      };
+    }
     throw new BootstrapError(failures);
   }
 

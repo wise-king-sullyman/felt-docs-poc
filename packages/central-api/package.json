@@ -8,10 +8,12 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "node scripts/ensure-seed.mjs && wrangler dev",
     "start": "node --import tsx src/node.ts",
-    "deploy": "wrangler deploy",
-    "test": "vitest run"
+    "serve": "FELT_BOOTSTRAP_PULL=false node --import tsx src/node.ts",
+    "deploy": "node scripts/ensure-seed.mjs --require && wrangler deploy",
+    "test": "vitest run",
+    "clean": "rm src/artifacts.generated.json && rm .registry.json"
   },
   "dependencies": {
     "@felt/api": "0.1.0",

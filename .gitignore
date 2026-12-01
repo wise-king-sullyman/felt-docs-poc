@@ -3,9 +3,10 @@ node_modules/
 # producer artifacts (generated from the vendored sources/)
 dist/
 
-# central-api runtime state (registry persistence; the snapshot seed in
-# src/artifacts.generated.json is committed as the last-known-good bundle)
+# central-api generated/runtime state: registry persistence and the seed
+# snapshot (written by every successful bootstrap — generated, never committed)
 packages/central-api/.registry.json
+packages/central-api/src/artifacts.generated.json
 
 # build output
 .astro/

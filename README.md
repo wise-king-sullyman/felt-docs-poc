@@ -28,20 +28,21 @@ Source issue: FELT-123 (spike; parent FELT-112).
 
 ```sh
 npm install
-npm run build       # full chain (see below)
+npm run build       # delegates to the site package's build (see below)
 npm test            # contract + central-api tests (vitest)
 ```
 
 Upstream sources are **vendored** into each producer's `sources/` directory at the pinned commits recorded in each `producer.config.json` — there is no sync step; a fresh clone works offline. Moving a pin means re-vendoring deliberately.
 
-The build chain (`scripts/build.mjs`):
+The build chain lives **in the site package** (`packages/site/scripts/build.mjs`) — there is no top-level control script. As the top consumer of the central API, the site composes the stack it needs:
 
-1. Starts the three producers (each: produce → serve `dist/artifact.json` on its port → self-register, retrying until the central API is up)
-2. Starts the central API — boot #1 pulls from the persisted registry (which points at the producer ports)
-3. Waits until all three producers are registered
-4. **Restarts the central API — the restart is the rebuild**; boot #2 pulls all three artifacts, merges, and writes the snapshot
-5. Builds the site against the central API
-6. Tears everything down
+1. Discovers producer packages by convention (`packages/producer-*/` with a `producer.config.json` — no hardcoded list)
+2. Starts each producer (produce → serve `dist/artifact.json` on its port → self-register, retrying until the central API is up)
+3. Starts the central API — boot #1 pulls from the persisted registry (which points at the producer ports)
+4. Waits until all producers are registered
+5. **Restarts the central API — the restart is the rebuild**; boot #2 pulls all three artifacts, merges, and writes the seed snapshot
+6. Builds the Astro site against the central API
+7. Tears everything down
 
 ```sh
 # local, deploy-like verification:
@@ -67,13 +68,41 @@ packages/
 │   ├── src/bootstrap.ts #   pull → validate → merge (runs on every start)
 │   ├── src/index.ts     #   workerd entry (bootstrap lazily on first request)
 │   ├── src/node.ts      #   node entry (bootstrap at start + snapshot + serve)
-│   └── src/artifacts.generated.json   # committed last-known-good bundle (seed)
+│   ├── scripts/ensure-seed.mjs       # dev/deploy pre-step (see below)
+│   └── src/artifacts.generated.json  # generated seed (gitignored; written by each build)
 ├── producer-core/       # standalone: producer.config.json (pin + port),
 ├── producer-react/      #   sources/ (vendored upstream content, committed),
 ├── producer-rhds/       #   dist/artifact.json (generated), scripts: produce | start
-└── site/                # Astro SSG (unchanged)
-scripts/build.mjs        # the chain described above
+└── site/                # Astro SSG; scripts/build.mjs composes the whole stack
 ```
+
+## Running each package independently
+
+No top-level control script — every package runs on its own:
+
+```sh
+# producers (own pin, vendored sources, own artifact)
+cd packages/producer-core
+npm run build     # produce + validate → dist/artifact.json
+npm run start     # serve the standard docs read API over its own content on :8791,
+                  # plus /artifact.json and /healthz, and self-register
+                  # (CENTRAL_API_URL, FELT_INGEST_KEY)
+
+# central API
+cd packages/central-api
+npm run start     # bootstrap (pull + merge) then serve — restart to rebuild
+npm run serve     # serve the last snapshot without pulling
+npm run dev       # wrangler dev (workerd, local KV)
+npm test
+
+# site
+cd packages/site
+npm run build     # composes the stack: producers → central (register, restart) → astro build
+npm run dev       # astro dev against API_BASE_URL (default http://127.0.0.1:8787)
+npm run preview
+```
+
+Root scripts are pure delegations (`npm run build` → the site's build, `npm run dev:api` → the central API's `serve`).
 
 ## Producers
 
@@ -94,13 +123,12 @@ Producers depend only on `@felt/contract` (schemas) and `@felt/api` (framework).
 
 ## Central API
 
-- **Registration** (`POST /api/registry`, `x-api-key` vs `FELT_INGEST_KEY`): producers register `{ id, url }` — existence only, no data. Re-registering updates the URL (acts as a heartbeat). Registrations persist (KV under workerd, `.registry.json` under node) and **take effect at the next start**.
+- **Registration** (`POST /api/registry`, `x-api-key` vs `FELT_INGEST_KEY`): producers register `{ id, url }` — existence only, no data. Re-registering updates the URL (acts as a heartbeat). Registrations persist (KV under workerd, `.registry.json` under node) and **take effect at the next start**. For local runs the key defaults to `felt-dev-ingest-key` on both sides (central node entry + producer start scripts, matching `.dev.vars`), so a clean install works with no configuration; a real deployment sets `FELT_INGEST_KEY` via `wrangler secret put` / environment.
 - **Bootstrap on every start** (the rebuild): load the registry → fetch each producer's artifact → validate against the contract → merge in deterministic producer-id order → store and serve. Restarts re-run it; there is no rebuild endpoint.
-  - Lenient by default: unreachable/invalid producers are logged and skipped.
+  - Lenient by default: unreachable/invalid producers are logged and skipped. If *no* producer is reachable, the last-known-good bundle is served with a loud warning instead of crashing (`npm run start` after a build, with producers no longer running, is exactly this case); it fails only when there is no content to serve.
   - `FELT_STRICT_BUILD=1` (the chain sets it when `CI=true`): any producer failure aborts the boot (node exits non-zero).
-  - Zero successful producers always fails.
   - `FELT_BOOTSTRAP_PULL=false`: serve the stored/snapshot bundle without pulling (used by `npm run dev:api`).
-- The node entry writes the merged bundle to `src/artifacts.generated.json` — the committed **last-known-good seed** the Worker bundles (served when KV is empty or bootstrap fails) and the test fixture.
+- The node entry writes the merged bundle to `src/artifacts.generated.json` — a **generated** last-known-good seed (gitignored, never committed, never assumed to exist). Every entry point copes without it: the node entry starts empty and self-heals, the tests skip doc-detail assertions, and `npm run dev` (wrangler) writes an empty placeholder via a pre-step so bundling always works. `npm run deploy` refuses to run without a prior `npm run build` so a deploy always carries the real bundle.
 - Public GET endpoints (unchanged shapes): `/api`, `/api/versions`, `/api/openapi.json` (OpenAPI 3.1), `/api/{version}`, `.../{section}`, `.../{section}/{page}`, `.../{page}/{tab}`, `.../{page}/props?component=`, `.../{page}/examples/{id}`, `/api/{version}/component-index.json`.
 
 ## Site (Astro SSG, `packages/site`)
@@ -111,10 +139,11 @@ Unchanged from the first iteration: static output; build-time fetch only via `AP
 
 - **Sources are vendored, not synced** — each producer's `sources/` directory is committed content at the pinned commit (a fresh clone works offline and `git clean -xdf` is harmless). The earlier sync scripts were removed after they proved fragile (GitHub API rate limits on directory listings).
 - **Restart is the rebuild** — the central API has no rebuild endpoint; its bootstrap runs on every start (lazily on first request under workerd, since Workers have no boot hook).
+- **Producers speak the same API as the central API** — the docs read surface (`/api`, `/api/versions`, `/api/latest`, doc/tab/props/examples/component-index) is a mountable block in the framework (`mountDocsApi`) that the central API serves over the merged bundle and each producer serves over its own artifact. A producer differs from the central API only in that it has content (its own) instead of aggregating, plus `/artifact.json` and self-registration instead of the registry.
 - **Registration is control-plane only** — producers POST their existence, never their data; the central API pulls at start.
 - **Producers self-register when their server starts**, with retry, so they may come up before the central API does.
 - **Merge order is deterministic** (contract producer-id order), independent of registration order.
-- The committed `artifacts.generated.json` seed keeps fresh clones, tests, and `wrangler dev` working without producers running.
+- The generated `artifacts.generated.json` seed (gitignored) is never assumed to exist: fresh clones self-heal via `npm run build`, tests degrade gracefully, and `wrangler dev` gets an empty placeholder from its pre-step.
 - `.dev.vars` in central-api holds the local dev ingest key (`felt-dev-ingest-key`); a real deploy would use `wrangler secret put FELT_INGEST_KEY` and `wrangler kv namespace create` for the `DOCS` binding.
 - Everything else carries over from the first iteration: RHDS demos bundled from the pinned npm package (esm.sh mis-serves `.css.js` lit modules), React 19, Astro 6 (Node 22.21), the `.css` loader shim for Astro's prerender, and minimal POC chrome.
 

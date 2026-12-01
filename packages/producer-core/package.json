@@ -8,7 +8,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "sync": "node scripts/sync.mjs",
+    "build": "node --import tsx scripts/produce.mjs",
     "produce": "node --import tsx scripts/produce.mjs",
     "start": "node --import tsx scripts/start.mjs"
   },

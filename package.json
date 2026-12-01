@@ -11,8 +11,8 @@
     "node": ">=20.11"
   },
   "scripts": {
-    "build": "node --import tsx scripts/build.mjs",
-    "dev:api": "FELT_BOOTSTRAP_PULL=false npm run start --workspace @felt/central-api",
+    "build": "npm run build --workspace @felt/site",
+    "dev:api": "npm run serve --workspace @felt/central-api",
     "dev:site": "npm run dev --workspace @felt/site",
     "preview": "npm run preview --workspace @felt/site",
     "test": "npm run test --workspaces --if-present"

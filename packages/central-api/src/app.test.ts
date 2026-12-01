@@ -1,16 +1,30 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
 import { createCentralApp } from './app.ts';
 import { runBootstrap, BootstrapError } from './bootstrap.ts';
 import { memoryStores, type Stores } from './stores.ts';
 import { Artifact, FORMAT_VERSION, type ArtifactsBundle } from '@felt/contract';
-import seed from './artifacts.generated.json';
+
+// The seed is a generated artifact (written by `npm run build`); load it
+// defensively so a fresh clone still runs this suite — the doc-detail tests
+// skip when it is absent.
+function loadSeed(): ArtifactsBundle {
+  try {
+    return JSON.parse(
+      readFileSync(new URL('./artifacts.generated.json', import.meta.url), 'utf8'),
+    ) as ArtifactsBundle;
+  } catch {
+    return { formatVersion: FORMAT_VERSION, generatedAt: '', producers: [], docs: [] };
+  }
+}
+const seed = loadSeed();
 
 // The API key check reads process.env when not running under workerd.
 process.env.FELT_INGEST_KEY = 'test-ingest-key';
 
 const stores = memoryStores();
-const app = createCentralApp({ stores, bundle: seed as never as ArtifactsBundle });
+const app = createCentralApp({ stores, bundle: seed });
 
 const get = async (path: string, init?: RequestInit) => {
   const res = await app.request(path, init);
@@ -221,7 +235,7 @@ describe('bootstrap (pull on start)', () => {
     );
   });
 
-  it('fails on zero successful producers even when lenient', async () => {
+  it('fails on zero successful producers when there is nothing to serve', async () => {
     const stores: Stores = memoryStores();
     await stores.registry.upsert({ id: 'rhds', url: 'http://127.0.0.1:9/artifact.json', registeredAt: '' });
     await expect(runBootstrap(stores, { strict: false, pull: true, seed: emptySeed })).rejects.toBeInstanceOf(
@@ -229,9 +243,41 @@ describe('bootstrap (pull on start)', () => {
     );
   });
 
+  it('falls back to the last-known-good bundle when all producers fail but content exists', async () => {
+    const stores: Stores = memoryStores();
+    await stores.registry.upsert({ id: 'rhds', url: 'http://127.0.0.1:9/artifact.json', registeredAt: '' });
+    // Self-contained fallback content — independent of the on-disk seed.
+    const seedWithContent = {
+      formatVersion: FORMAT_VERSION,
+      generatedAt: '',
+      producers: [],
+      docs: stubArtifact('core').docs,
+    } as never as ArtifactsBundle;
+    const result = await runBootstrap(stores, { strict: false, pull: true, seed: seedWithContent });
+    expect(result.pulled).toBe(false);
+    expect(result.partial).toBe(true);
+    expect(result.failures.map((f) => f.id)).toEqual(['rhds']);
+    expect(result.bundle.docs).toHaveLength(1);
+    expect(result.bundle.docs[0].tabs.map((t) => t.id)).toEqual(['html']);
+  });
+
+  it('fails strictly even when a fallback bundle exists', async () => {
+    const stores: Stores = memoryStores();
+    await stores.registry.upsert({ id: 'rhds', url: 'http://127.0.0.1:9/artifact.json', registeredAt: '' });
+    const seedWithContent = {
+      formatVersion: FORMAT_VERSION,
+      generatedAt: '',
+      producers: [],
+      docs: stubArtifact('core').docs,
+    } as never as ArtifactsBundle;
+    await expect(runBootstrap(stores, { strict: true, pull: true, seed: seedWithContent })).rejects.toBeInstanceOf(
+      BootstrapError,
+    );
+  });
+
   it('serves the seed when nothing is registered', async () => {
     const stores: Stores = memoryStores();
-    const result = await runBootstrap(stores, { strict: false, pull: true, seed: seed as never as ArtifactsBundle });
+    const result = await runBootstrap(stores, { strict: false, pull: true, seed });
     expect(result.pulled).toBe(false);
     expect(result.usedSeed).toBe(true);
     expect(result.bundle.docs.length).toBe(seed.docs.length);

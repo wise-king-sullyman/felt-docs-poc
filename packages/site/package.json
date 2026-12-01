@@ -6,7 +6,7 @@
   "description": "Astro SSG site for the felt-docs POC. Static output; all data fetched from the Hono API at build time.",
   "scripts": {
     "dev": "astro dev",
-    "build": "node ./scripts/build-site.mjs",
+    "build": "node scripts/build.mjs",
     "preview": "astro preview"
   },
   "dependencies": {
