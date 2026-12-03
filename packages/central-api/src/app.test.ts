@@ -53,7 +53,7 @@ function stubArtifact(producerId: 'core' | 'react' | 'rhds' = 'core') {
           {
             id: producerId === 'core' ? 'html' : producerId === 'react' ? 'react' : 'wc',
             label: producerId,
-            body: 'Stub **body**',
+            blocks: [{ type: 'mdx', body: 'Stub **body**' }],
             examples: [{ id: 'stub-example', name: 'Stub', lang: 'text', source: 'x' }],
           },
         ],
@@ -124,7 +124,15 @@ describe('GET endpoints (seeded bundle)', () => {
     expect(status).toBe(200);
     expect(body.id).toBe('react');
     expect(body.props.length).toBeGreaterThan(0);
-    expect(body.examples.length).toBe(3);
+    // 3 interactive (curated) + 23 source-only structured examples — the
+    // upstream Tabs.md fences 26 of its 27 example files (TabsFilled.tsx
+    // is never referenced).
+    expect(body.examples.length).toBe(26);
+    expect(body.examples.filter((e: { component?: string }) => e.component).length).toBe(26);
+    // Content is interleaved: prose blocks alternate with example references.
+    expect(body.blocks.length).toBeGreaterThan(26);
+    expect(body.blocks.filter((b: { type: string }) => b.type === 'example').length).toBe(26);
+    expect(body.blocks.filter((b: { type: string }) => b.type === 'mdx').length).toBeGreaterThan(1);
   });
 
   it.skipIf(!hasDocs)('serves filtered props', async () => {

@@ -95,7 +95,10 @@ const app = createCentralApp({ stores, bundle: result.bundle });
 serveApp(app, port, 'central API');
 
 // Snapshot: the Worker's bundled seed and the test fixture. Written only
-// after the port is bound, so a failed start (e.g. port already in use)
-// cannot clobber the last-known-good seed with partial content.
-await writeFile(seedPath, JSON.stringify(result.bundle, null, 2) + '\n');
+// when a pull actually produced content — serving (FELT_BOOTSTRAP_PULL=false)
+// is read-only, and an empty boot can never clobber the last-known-good seed.
+if (result.pulled && result.bundle.docs.length > 0) {
+  await writeFile(seedPath, JSON.stringify(result.bundle, null, 2) + '\n');
+  console.log('▸ snapshot written to src/artifacts.generated.json');
+}
 console.log(`▸ central API on http://127.0.0.1:${port} (restart to rebuild)`);

@@ -11,42 +11,92 @@ interface Props {
 
 const { tab } = Astro.props;
 const tableEntries = Object.entries(tab.tables ?? {});
-const tableIds = tableEntries.map(([id]) => id);
-const exampleIds = tab.examples.map((e) => e.id);
-const hasDemos = tab.examples.some((e) => e.renderedHtml || e.component);
+
+// Resolve blocks in document order: MDX prose interleaved with examples.
+// Demos (pre-rendered HTML or hydratable components) render expanded;
+// source-only examples collapse. Within a contiguous run of examples, demos
+// render first and the source-only accordions group after them — the
+// examples section is a catalog, and its highlights read better up front.
+const exampleById = new Map(tab.examples.map((example) => [example.id, example]));
+type RenderBlock =
+  | { kind: 'mdx'; body: string }
+  | { kind: 'missing'; exampleId: string }
+  | { kind: 'demo'; example: (typeof tab.examples)[number] }
+  | { kind: 'source'; example: (typeof tab.examples)[number] }
+  | { kind: 'more-label'; count: number };
+const renderBlocks: RenderBlock[] = [];
+let run: Array<{ kind: 'demo' | 'source'; example: (typeof tab.examples)[number] }> = [];
+const flushRun = () => {
+  if (run.length === 0) return;
+  const demos = run.filter((item) => item.kind === 'demo');
+  const sources = run.filter((item) => item.kind === 'source');
+  renderBlocks.push(...demos);
+  if (demos.length > 0 && sources.length > 0) {
+    renderBlocks.push({ kind: 'more-label', count: sources.length });
+  }
+  renderBlocks.push(...sources);
+  run = [];
+};
+for (const block of tab.blocks) {
+  if (block.type === 'mdx') {
+    flushRun();
+    renderBlocks.push({ kind: 'mdx', body: block.body });
+    continue;
+  }
+  const example = exampleById.get(block.exampleId);
+  if (!example) {
+    flushRun();
+    renderBlocks.push({ kind: 'missing', exampleId: block.exampleId });
+    continue;
+  }
+  run.push(example.renderedHtml || example.component ? { kind: 'demo', example } : { kind: 'source', example });
+}
+flushRun();
+
 const propComponents = (tab.props ?? []).map((p) => p.component);
 ---
 
 <section class="tabpanel">
-  <MdxBody body={tab.body} />
-
   {
-    hasDemos && (
-      <section class="examples" aria-label="Examples">
-        <h2>Examples</h2>
-        {tab.examples.map((example) => (
-          <article class="example" id={`example-${example.id}`}>
-            <h3>{example.name}</h3>
-            {example.description && <p class="example__description">{example.description}</p>}
-            {example.flags && example.flags.length > 0 && (
-              <p class="example__flags">
-                {example.flags.map((f) => (
-                  <span class={`flag flag--${f}`}>{f === 'isDeprecated' ? 'deprecated' : 'beta'}</span>
-                ))}
-              </p>
-            )}
-            {example.renderedHtml ? (
-              <div class="example__stage" set:html={example.renderedHtml} />
-            ) : example.component ? (
-              <div class="example__stage example__stage--react">
-                <ReactIsland client:visible component={example.component} />
-              </div>
-            ) : null}
-            <p class="example__source-label">Source ({example.lang})</p>
-            <CodeBlock code={example.source} lang={example.lang} />
-          </article>
-        ))}
-      </section>
+    renderBlocks.map((block) =>
+      block.kind === 'mdx' ? (
+        <MdxBody body={block.body} />
+      ) : block.kind === 'missing' ? (
+        <p class="muted">(unknown example: {block.exampleId})</p>
+      ) : block.kind === 'more-label' ? (
+        <h3 class="examples-more-label">
+          More examples <span class="muted">({block.count} source only)</span>
+        </h3>
+      ) : block.kind === 'demo' ? (
+        <article class="example" id={`example-${block.example.id}`}>
+          <h3>{block.example.name}</h3>
+          {block.example.description && <p class="example__description">{block.example.description}</p>}
+          {block.example.flags && block.example.flags.length > 0 && (
+            <p class="example__flags">
+              {block.example.flags.map((f) => (
+                <span class={`flag flag--${f}`}>{f === 'isDeprecated' ? 'deprecated' : 'beta'}</span>
+              ))}
+            </p>
+          )}
+          {block.example.renderedHtml ? (
+            <div class="example__stage" set:html={block.example.renderedHtml} />
+          ) : (
+            <div class="example__stage example__stage--react">
+              <ReactIsland client:visible component={block.example.component!} />
+            </div>
+          )}
+          <details class="example-source">
+            <summary>Source ({block.example.lang})</summary>
+            <CodeBlock code={block.example.source} lang={block.example.lang} />
+          </details>
+        </article>
+      ) : (
+        <details class="example-source" id={`example-${block.example.id}`}>
+          <summary>{block.example.name}</summary>
+          {block.example.description && <p class="example__description">{block.example.description}</p>}
+          <CodeBlock code={block.example.source} lang={block.example.lang} />
+        </details>
+      )
     )
   }
 
@@ -108,4 +158,6 @@ const propComponents = (tab.props ?? []).map((p) => p.component);
   }
 </section>
 
-{tableIds.length === 0 && exampleIds.length === 0 && propComponents.length === 0 && <p class="muted">(no structured content)</p>}
+{renderBlocks.length === 0 && tableEntries.length === 0 && propComponents.length === 0 && (
+  <p class="muted">(no structured content)</p>
+)}

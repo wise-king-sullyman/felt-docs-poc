@@ -1,8 +1,8 @@
 /**
- * Curated demo adapted from patternfly-react, pinned commit 5276afd0951e2cfa67fb4cd4dd41b5a9024e7a0a.
+ * Demo adapted from patternfly-react, pinned commit 5276afd0951e2cfa67fb4cd4dd41b5a9024e7a0a.
  * Source: packages/react-core/src/components/Tabs/examples/TabsDefault.tsx
  * Referenced by the react producer's artifact as example component "TabsDefault".
- * The site must not import from sources/, so curated demos are checked in here.
+ * The site must not import from sources/, so demos are vendored here.
  */
 import { useState } from 'react';
 import { Tabs, Tab, TabTitleText, Checkbox, Tooltip } from '@patternfly/react-core';

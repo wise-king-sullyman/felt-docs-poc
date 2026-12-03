@@ -4,7 +4,7 @@ import { z } from 'zod';
  * Bump when the artifact shape changes in a way ingest or the API cannot
  * handle. Producers emit this value; ingest rejects anything else.
  */
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
 
 export const ProducerId = z.enum(['core', 'react', 'rhds']);
 export type ProducerId = z.infer<typeof ProducerId>;
@@ -56,12 +56,24 @@ export const PropsTable = z.object({
 });
 export type PropsTable = z.infer<typeof PropsTable>;
 
+/**
+ * A tab's content, in document order: prose (MDX) interleaved with
+ * references to structured examples by id. This is what keeps descriptions
+ * and their examples together — a flat body + separate examples list cannot
+ * express interleaving.
+ */
+export const TabBlock = z.union([
+  z.object({ type: z.literal('mdx'), body: z.string() }),
+  z.object({ type: z.literal('example'), exampleId: z.string() }),
+]);
+export type TabBlock = z.infer<typeof TabBlock>;
+
 export const Tab = z.object({
   /** Merge key within a doc. "html" | "react" | "wc". */
   id: TabId,
   label: z.string(),
-  /** MDX body (prose only; examples/tables/props are structured). */
-  body: z.string(),
+  /** Ordered content: MDX prose blocks interleaved with example references. */
+  blocks: z.array(TabBlock),
   examples: z.array(Example).default([]),
   tables: z.record(z.string(), Table).default({}),
   props: z.array(PropsTable).default([]),

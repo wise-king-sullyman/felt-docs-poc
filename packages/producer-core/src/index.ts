@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { FORMAT_VERSION, slugify } from '@felt/contract';
-import type { Artifact, Example, Table, Tab } from '@felt/contract';
+import type { Artifact, Example, Table, Tab, TabBlock } from '@felt/contract';
 import { createTabsRenderer } from './render-hbs.ts';
 
 const DOCS_PATH = 'src/patternfly/components/Tabs/examples/Tabs.md';
@@ -164,8 +164,20 @@ export async function produceCore(opts: ProducerOptions): Promise<Artifact> {
 
   const examples: Example[] = [];
   const tables: Record<string, Table> = {};
-  const bodyLines: string[] = [];
+  const blocks: TabBlock[] = [];
+  let bodyLines: string[] = [];
   let description: string | undefined;
+
+  /** Close the current MDX block (if any) and start a new one after. */
+  const flushBody = () => {
+    const body = bodyLines
+      .join('\n')
+      .trim()
+      // Rewrite site-root-relative links to patternfly.org so they resolve from our site.
+      .replace(/\]\(\/(?!\/)/g, '](https://www.patternfly.org/');
+    if (body) blocks.push({ type: 'mdx', body });
+    bodyLines = [];
+  };
 
   for (const section of groupSections(parseBlocks(mdBody))) {
     const paras = section.blocks.filter((b): b is Extract<Block, { type: 'para' }> => b.type === 'para');
@@ -192,7 +204,11 @@ export async function produceCore(opts: ProducerOptions): Promise<Artifact> {
         source: fence.content,
         flags,
       });
-      continue; // example sections are rendered from the examples gallery, not the body
+      // Example sections render from the examples referenced in document
+      // order; their headings are dropped (the example carries the name).
+      flushBody();
+      blocks.push({ type: 'example', exampleId: section.heading.slug });
+      continue;
     }
 
     if (section.heading?.slug === 'tabs-overview' && paras.length > 0) {
@@ -206,6 +222,7 @@ export async function produceCore(opts: ProducerOptions): Promise<Artifact> {
     // Sections with only tables contribute their tables; their headings are
     // dropped (the table title carries the label).
   }
+  flushBody();
 
   // Pre-render the curated examples to static HTML. Only these selected
   // examples are shipped in the artifact (the upstream file documents ~40);
@@ -222,17 +239,14 @@ export async function produceCore(opts: ProducerOptions): Promise<Artifact> {
     const found = selected.map((e) => e.id).join(', ');
     throw new Error(`[core] expected to render ${[...RENDERED_EXAMPLES].join(', ')} but found only: ${found}`);
   }
-
-  const body = bodyLines
-    .join('\n')
-    .trim()
-    // Rewrite site-root-relative links to patternfly.org so they resolve from our site.
-    .replace(/\]\(\/(?!\/)/g, '](https://www.patternfly.org/');
+  // Only reference the examples we actually ship.
+  const selectedIds = new Set(selected.map((example) => example.id));
+  const shippedBlocks = blocks.filter((b) => b.type === 'mdx' || selectedIds.has(b.exampleId));
 
   const htmlTab: Tab = {
     id: 'html',
     label: 'HTML',
-    body,
+    blocks: shippedBlocks,
     examples: selected,
     tables,
     props: [],

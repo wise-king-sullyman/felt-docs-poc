@@ -3,7 +3,7 @@ import { Artifact, FORMAT_VERSION } from './index.ts';
 import { mergeArtifacts } from './merge.ts';
 
 function tab(id: 'html' | 'react' | 'wc', body = '') {
-  return { id, label: id.toUpperCase(), body, examples: [], tables: {}, props: [] };
+  return { id, label: id.toUpperCase(), blocks: [{ type: 'mdx', body }], examples: [], tables: {}, props: [] };
 }
 
 function artifact(producerId: 'core' | 'react' | 'rhds', tabs: ReturnType<typeof tab>[]) {
@@ -23,7 +23,7 @@ function artifact(producerId: 'core' | 'react' | 'rhds', tabs: ReturnType<typeof
 describe('artifact contract', () => {
   it('accepts a well-formed artifact and applies defaults', () => {
     const parsed = Artifact.parse({
-      formatVersion: 1,
+      formatVersion: FORMAT_VERSION,
       producer: {
         id: 'core',
         package: 'patternfly/patternfly',
@@ -40,7 +40,7 @@ describe('artifact contract', () => {
             {
               id: 'html',
               label: 'HTML',
-              body: 'Hello **world**',
+              blocks: [{ type: 'mdx', body: 'Hello **world**' }],
               examples: [{ id: 'default', name: 'Default', lang: 'hbs', source: '{{x}}' }],
             },
           ],
@@ -91,7 +91,7 @@ describe('mergeArtifacts', () => {
       (c) => conflicts.push(`${c.doc}:${c.tab}:${c.field}`),
     );
     expect(merged[0].tabs).toHaveLength(1);
-    expect(merged[0].tabs[0].body).toBe('second');
+    expect(merged[0].tabs[0].blocks[0]).toEqual({ type: 'mdx', body: 'second' });
     expect(conflicts).toEqual(['components/tabs:html:*']);
   });
 });

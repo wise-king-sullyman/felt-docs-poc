@@ -99,7 +99,10 @@ export async function produceRhds(opts: ProducerOptions): Promise<Artifact> {
   const wcTab: Tab = {
     id: 'wc',
     label: 'Web Components',
-    body,
+    blocks: [
+      { type: 'mdx', body },
+      ...examples.map((example) => ({ type: 'example' as const, exampleId: example.id })),
+    ],
     examples,
     tables: {},
     props: [],

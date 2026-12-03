@@ -110,9 +110,9 @@ Each producer package owns everything about itself:
 
 | Package | Vendored source (pin in its own `producer.config.json`) | Port | Output |
 |---|---|---|---|
-| `producer-core` | `patternfly/patternfly@4ac0c6ad` | 8791 | MDX body, 3 pre-rendered hbs demos, 7 usage tables |
-| `producer-react` | `patternfly/patternfly-react@5276afd0` | 8792 | MDX body, 3 curated demo components, react-docgen props |
-| `producer-rhds` | `RedHat-UX/red-hat-design-system@5c2e8bd` | 8793 | MDX body (rh-alert → admonition), 2 inlined pattern demos |
+| `producer-core` | `patternfly/patternfly@4ac0c6ad` | 8791 | 3 pre-rendered hbs demos interleaved with prose, 7 usage tables |
+| `producer-react` | `patternfly/patternfly-react@5276afd0` | 8792 | 26 interleaved interactive demos, react-docgen props |
+| `producer-rhds` | `RedHat-UX/red-hat-design-system@5c2e8bd` | 8793 | Overview prose (rh-alert → admonition) + 2 inlined pattern demos |
 
 ```sh
 npm run produce --workspace @felt/producer-core  # validate + write dist/artifact.json
@@ -140,6 +140,7 @@ Unchanged from the first iteration: static output; build-time fetch only via `AP
 - **Sources are vendored, not synced** — each producer's `sources/` directory is committed content at the pinned commit (a fresh clone works offline and `git clean -xdf` is harmless). The earlier sync scripts were removed after they proved fragile (GitHub API rate limits on directory listings).
 - **Restart is the rebuild** — the central API has no rebuild endpoint; its bootstrap runs on every start (lazily on first request under workerd, since Workers have no boot hook).
 - **Producers speak the same API as the central API** — the docs read surface (`/api`, `/api/versions`, `/api/latest`, doc/tab/props/examples/component-index) is a mountable block in the framework (`mountDocsApi`) that the central API serves over the merged bundle and each producer serves over its own artifact. A producer differs from the central API only in that it has content (its own) instead of aggregating, plus `/artifact.json` and self-registration instead of the registry.
+- **React examples are all structured, interleaved, and interactive** — the react tab's content is an ordered block list (`mdx` / `example` blocks, contract v2): each example renders as name → description → demo → source in document order. Every example is a hydrated island: the site vendors the demo components in `src/demos/` (registered via `import.meta.glob`, so adding a demo is dropping in a file), and all sources collapse into accordions uniformly across tabs.
 - **Registration is control-plane only** — producers POST their existence, never their data; the central API pulls at start.
 - **Producers self-register when their server starts**, with retry, so they may come up before the central API does.
 - **Merge order is deterministic** (contract producer-id order), independent of registration order.

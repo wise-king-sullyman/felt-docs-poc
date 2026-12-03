@@ -143,10 +143,15 @@ const PropsTableSchema = z.object({
   ),
 });
 
+const TabBlockSchema = z.union([
+  z.object({ type: z.literal('mdx'), body: z.string() }),
+  z.object({ type: z.literal('example'), exampleId: z.string() }),
+]);
+
 const TabDetailSchema = z.object({
   id: z.string(),
   label: z.string(),
-  body: z.string(),
+  blocks: z.array(TabBlockSchema),
   examples: z.array(ExampleSchema),
   tables: z.record(z.string(), TableSchema),
   props: z.array(PropsTableSchema),

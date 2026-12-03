@@ -363,6 +363,43 @@ code {
   color: #c9190b;
 }
 
+/* --- more examples (source-only, collapsed) ---------------------------------- */
+
+.examples-more-label {
+  margin-top: 2rem;
+  font-size: 1rem;
+  color: var(--poc-text-muted);
+  border-top: 1px solid var(--poc-border);
+  padding-top: 1.2rem;
+}
+
+.example-source {
+  border: 1px solid var(--poc-border);
+  border-radius: var(--poc-radius);
+  background: var(--poc-surface);
+  margin: 0.5rem 0;
+}
+
+.example-source summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 0.6rem 1rem;
+}
+
+.example-source[open] summary {
+  border-bottom: 1px solid var(--poc-border);
+}
+
+.example-source .example__description {
+  margin: 0;
+  padding: 0.8rem 1rem 0;
+}
+
+.example-source .codeblock {
+  border-radius: 0 0 var(--poc-radius) var(--poc-radius);
+  margin-top: 0.8rem;
+}
+
 .flag {
   display: inline-block;
   font-size: 0.7rem;
